@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# big generated stuff (re-make with cam_synth.py)
+data/
+runs/
+*.pt
+# SolidWorks temp files
+~$*
+*.SLDPRT.bak
+*.SLDASM.bak

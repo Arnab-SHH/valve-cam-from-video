@@ -153,24 +153,33 @@ def draw_frame(cfg, phi, W=640, H=640, style=None):
     def to_px(p):
         return np.stack([cx + p[:, 0] * px, cy - p[:, 1] * px], 1)
 
-    surf = rot(cfg["surface"], phi)
-    poly = to_px(surf).astype(np.int32)
-    cv2.fillPoly(img, [poly], st["cam"], cv2.LINE_AA)
-    cv2.polylines(img, [poly], True, st["edge"], 2, cv2.LINE_AA)
+    # draw with sub-pixel coordinates (1/16 px). Whole-pixel rounding moved the
+    # roller by up to 1 px (~0.14 mm), enough to confuse harmonic with 3-4-5-6.
+    SH = 4
+    fx = lambda v: int(round(float(v) * 2**SH))
 
-    cv2.circle(img, (int(cx), int(cy)), max(3, int(0.12 * cfg["Rb"] * px)), st["shaft"], -1, cv2.LINE_AA)
+    def dot(p, r, color, thick=-1):
+        cv2.circle(img, (fx(p[0]), fx(p[1])), fx(r), color, thick, cv2.LINE_AA, SH)
+
+    surf = rot(cfg["surface"], phi)
+    poly = np.round(to_px(surf) * 2**SH).astype(np.int32)
+    cv2.fillPoly(img, [poly], st["cam"], cv2.LINE_AA, SH)
+    cv2.polylines(img, [poly], True, st["edge"], 2, cv2.LINE_AA, SH)
+
+    dot((cx, cy), max(3, 0.12 * cfg["Rb"] * px), st["shaft"])
     mark = rot(np.array([[0.8 * cfg["Rb"], 0.0]]), phi)
     mk = to_px(mark)[0]
-    cv2.circle(img, (int(mk[0]), int(mk[1])), max(3, int(0.1 * cfg["Rb"] * px)), st["mark"], -1, cv2.LINE_AA)
+    dot(mk, max(3, 0.1 * cfg["Rb"] * px), st["mark"])
 
     s = follower_lift(cfg, phi)
     yf = cfg["Rb"] + cfg["Rr"] + s
     tip = to_px(np.array([[0.0, yf]]))[0]
-    stem_w = max(4, int(1.6 * cfg["Rr"] * px))  # lifter body a bit narrower than the wheel
-    cv2.rectangle(img, (int(tip[0] - stem_w / 2), 0), (int(tip[0] + stem_w / 2), int(tip[1])), st["follower"], -1)
-    cv2.circle(img, (int(tip[0]), int(tip[1])), int(cfg["Rr"] * px), st["roller"], -1, cv2.LINE_AA)
-    cv2.circle(img, (int(tip[0]), int(tip[1])), int(cfg["Rr"] * px), st["edge"], 1, cv2.LINE_AA)
-    cv2.circle(img, (int(tip[0]), int(tip[1])), max(2, int(0.2 * cfg["Rr"] * px)), st["edge"], -1, cv2.LINE_AA)  # axle
+    stem_w = max(4, 1.6 * cfg["Rr"] * px)  # lifter body a bit narrower than the wheel
+    cv2.rectangle(img, (fx(tip[0] - stem_w / 2), 0), (fx(tip[0] + stem_w / 2), fx(tip[1])),
+                  st["follower"], -1, cv2.LINE_AA, SH)
+    dot(tip, cfg["Rr"] * px, st["roller"])
+    dot(tip, cfg["Rr"] * px, st["edge"], 1)
+    dot(tip, max(2, 0.2 * cfg["Rr"] * px), st["edge"])  # axle
 
     kpts = np.array([[cx, cy], mk, tip], float)
 

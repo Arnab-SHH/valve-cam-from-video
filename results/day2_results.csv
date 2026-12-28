@@ -1,0 +1,8 @@
+video,true,detected,ok,rms_mm,margin,lift_mm,shape_err_mm,open_deg,close_deg,start_deg,period_s,mark_err_deg,peak_acc
+py_valve_constvel,constvel,constvel,True,0.024,6.500,8.015,0.025,69.907,70.233,-0.492,6.001,1.729,inf
+py_valve_cycloidal,cycloidal,cycloidal,True,0.010,12.491,8.024,0.024,69.980,70.045,-0.446,6.001,1.674,833.877
+py_valve_dblharm,dblharm,dblharm,True,0.010,5.616,8.040,0.042,69.955,70.182,-0.313,6.001,1.620,1313.397
+py_valve_harmonic,harmonic,harmonic,True,0.008,2.755,8.020,0.020,69.984,70.085,-0.527,6.001,1.724,654.541
+py_valve_poly3456,poly3456,poly3456,True,0.009,2.489,8.032,0.032,69.999,70.119,-0.460,6.001,1.667,796.619
+sw_valve_harmonic,harmonic,harmonic,True,0.005,4.236,7.814,0.186,70.012,69.911,-0.531,6.000,1.599,639.074
+sw_valve_poly3456,poly3456,poly3456,True,0.005,3.722,7.823,0.177,70.012,70.014,-0.440,6.000,1.551,775.616

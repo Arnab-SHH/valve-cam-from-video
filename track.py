@@ -1,11 +1,13 @@
 """track.py - run the trained keypoint model on every test video, save one CSV per video.
 
 Usage:  python track.py --weights models/best.pt
-Output: results/tracks/<video>.csv  (pixels; fx_raw, fy_raw = model only, fx, fy = refined)
+Output: results/tracks/<video>.csv  (pixels; *_raw = model only, cx, cy, fx, fy = refined)
 
-Two stages for the roller center:
-  1. the YOLO pose model finds it (good to 1-2 px)
-  2. a small picture of the roller is matched around that point (good to ~0.05 px)
+Three stages:
+  1. the YOLO pose model finds the points (good to 1-3 px)
+  2. a small picture of the roller is matched in every frame (motion good to ~0.05 px)
+  3. the roller and the shaft are round, so their true centers are where the picture
+     looks the same after a half turn (removes the model's constant offset)
 """
 import argparse, glob, os
 import cv2
@@ -24,8 +26,19 @@ def peak(v, i):
     return i + 0.5 * (v[i - 1] - v[i + 1]) / d if d else i
 
 
+def round_center(g, xy, half, search=12):
+    """True center of a round feature near xy: match the picture with itself turned 180 deg.
+    If the center is off by d, the best match is shifted by 2d."""
+    x, y = np.round(xy).astype(int)
+    turned = np.ascontiguousarray(g[y - half:y + half + 1, x - half:x + half + 1][::-1, ::-1])
+    m = half + search
+    score = cv2.matchTemplate(g[y - m:y + m + 1, x - m:x + m + 1], turned, cv2.TM_CCOEFF_NORMED)
+    _, _, _, (px, py) = cv2.minMaxLoc(score)
+    return np.array([x + (peak(score[py], px) - search) / 2, y + (peak(score[:, px], py) - search) / 2])
+
+
 def refine_roller(gray, k, search=15):
-    """gray: list of frames. k: (n, 3, 2) model keypoints. Returns refined roller centers."""
+    """gray: list of frames. k: (n, 3, 2) model keypoints. Returns refined roller centers and the cam center."""
     c = np.nanmedian(k[:, 0], axis=0)
     dist = np.linalg.norm(k[:, 2] - c, axis=1)
     rest = np.nanpercentile(dist, 20)                      # roller on the base circle
@@ -43,7 +56,10 @@ def refine_roller(gray, k, search=15):
                                   patch, cv2.TM_CCOEFF_NORMED)
         _, _, _, (px, py) = cv2.minMaxLoc(score)
         out[i] = x0 + half + peak(score[py], px), y0 + half + peak(score[:, px], py)
-    return out
+    out += round_center(gray[ref], out[ref], half) - out[ref]          # same shift for all frames
+    shaft = int(5 * rest / R_REST)                         # 5 mm patch: shaft inside, mark outside
+    cam = np.median([round_center(g, c, shaft) for g in gray[::10]], axis=0)   # it does not move
+    return out, cam
 
 
 if __name__ == "__main__":
@@ -66,11 +82,12 @@ if __name__ == "__main__":
             gray.append(cv2.cvtColor(r.orig_img, cv2.COLOR_BGR2GRAY))
             k.append(r.keypoints.xy.cpu().numpy()[0] if len(r.boxes) else np.full((3, 2), np.nan))
         k = np.array(k, dtype=float)
-        f = refine_roller(gray, k)
+        f, cam = refine_roller(gray, k)
         df = pd.DataFrame({"frame": np.arange(len(k)), "t_s": np.arange(len(k)) / fps,
-                           "cx": k[:, 0, 0], "cy": k[:, 0, 1], "mx": k[:, 1, 0], "my": k[:, 1, 1],
+                           "cx_raw": k[:, 0, 0], "cy_raw": k[:, 0, 1], "cx": cam[0], "cy": cam[1], "mx": k[:, 1, 0], "my": k[:, 1, 1],
                            "fx_raw": k[:, 2, 0], "fy_raw": k[:, 2, 1], "fx": f[:, 0], "fy": f[:, 1]})
         name = os.path.splitext(os.path.basename(path))[0]
         df.to_csv(f"{args.out}/{name}.csv", index=False, float_format="%.4f")
         moved = np.nanmedian(np.linalg.norm(f - k[:, 2], axis=1))
-        print(f"{name}: {len(df)} frames, {df.cx.isna().sum()} missed, refinement moved the roller {moved:.1f} px")
+        print(f"{name}: {len(df)} frames, {df.cx_raw.isna().sum()} missed, moved: roller {moved:.1f} px, "
+              f"cam center {np.linalg.norm(cam - np.nanmedian(k[:, 0], axis=0)):.1f} px")

@@ -7,7 +7,7 @@ Usage:  python svaj.py                 (all tracks, table + plots)
 Steps: keypoints -> lift in mm -> period -> cam angle -> fit 5 motion laws
        -> best law -> S V A J and Fundamental Law check.
 """
-import argparse, glob, json, os
+import argparse, glob, os
 import numpy as np
 import pandas as pd
 from scipy.optimize import least_squares
@@ -25,7 +25,7 @@ def load_lift(csv, raw=False):
     """Time (s), lift (mm), mark angle (rad), px/mm."""
     d = pd.read_csv(csv).dropna()
     fx, fy = (d.fx_raw, d.fy_raw) if raw else (d.fx, d.fy)
-    cx, cy = d.cx.median(), d.cy.median()              # the cam center does not move
+    cx, cy = (d.cx_raw.median(), d.cy_raw.median()) if raw else (d.cx.median(), d.cy.median())              # the cam center does not move
     dist = np.hypot(fx - cx, fy - cy).to_numpy()   # roller center distance, px
     lo = dist < dist.min() + 0.15 * np.ptp(dist)       # frames resting on the base circle
     rest = np.median(dist[lo])
